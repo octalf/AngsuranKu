@@ -3605,7 +3605,12 @@
     // 2. Perbaiki total handler tombol Back sistem Android (tanpa loop history.back)
     window.onpopstate = function() {
       // A. Tutup modal konfirmasi jika sedang aktif
-      const confirmModal = document.getElementById('confirmModal');
+      const updatePopup = document.getElementById('githubUpdateBanner');
+    if (updatePopup) {
+      updatePopup.remove();
+      return 'HANDLED';
+    }
+    const confirmModal = document.getElementById('confirmModal');
       if (confirmModal && confirmModal.classList.contains('active')) {
         closeConfirmModal();
         window.history.pushState(activeMemberId ? { view: 'detail', memberId: activeMemberId } : { view: 'home' }, '');
@@ -4360,42 +4365,51 @@
 
     function renderUpdateBanner(remote) {
       if (document.getElementById('githubUpdateBanner')) return;
-      const mainBody = document.querySelector('.main-body');
-      if (!mainBody) return;
 
-      const banner = document.createElement('div');
-      banner.id = 'githubUpdateBanner';
-      banner.style.cssText = 'background:linear-gradient(135deg,#1e3a8a,#1e293b); border:1px solid #3b82f6; border-radius:14px; padding:12px 14px; margin-bottom:12px; box-shadow:0 8px 20px rgba(0,0,0,0.35);';
-      banner.innerHTML = `
-        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
-          <div>
-            <div style="font-size:0.7rem; font-weight:800; color:#60a5fa; text-transform:uppercase; letter-spacing:0.04em;">
-              🚀 Pembaruan Tersedia (v${escapeHtml(remote.versionName || '')})
+      const overlay = document.createElement('div');
+      overlay.id = 'githubUpdateBanner';
+      overlay.className = 'form-popup-overlay is-open';
+      overlay.style.zIndex = '95';
+      overlay.innerHTML = `
+        <div class="inline-form-card" style="max-width:390px; background:linear-gradient(145deg,#1e293b,#172554); border:1px solid #3b82f6; box-shadow:0 24px 48px rgba(0,0,0,0.65);">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:10px;">
+            <div>
+              <span style="display:inline-block; background:rgba(59,130,246,0.2); border:1px solid rgba(59,130,246,0.4); color:#60a5fa; font-size:0.68rem; font-weight:800; padding:3px 9px; border-radius:999px; letter-spacing:0.04em; margin-bottom:6px;">
+                🚀 PEMBARUAN TERSEDIA • v${escapeHtml(remote.versionName || '')}
+              </span>
+              <h3 style="font-size:1rem; font-weight:800; color:#fff;">Versi Baru AngsuranKu</h3>
             </div>
-            <div style="font-size:0.8rem; color:#e2e8f0; margin-top:3px;">
-              ${escapeHtml(remote.changelog || 'Versi terbaru aplikasi AngsuranKu sudah tersedia di GitHub.')}
+            <button type="button" id="btnDismissOnceUpdate" title="Tutup" style="background:rgba(15,23,42,0.5); border:1px solid #334155; color:#94a3b8; width:28px; height:28px; border-radius:8px; font-size:0.85rem; cursor:pointer;">✕</button>
+          </div>
+          <div style="background:rgba(15,23,42,0.55); border:1px solid #334155; border-radius:11px; padding:10px 12px; font-size:0.82rem; color:#e2e8f0; line-height:1.45; margin-bottom:14px;">
+            ${escapeHtml(remote.changelog || 'Versi terbaru aplikasi AngsuranKu sudah tersedia di GitHub.')}
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <a href="${escapeHtml(remote.downloadUrl || 'https://github.com')}" target="_blank" rel="noopener"
+               class="btn btn-primary btn-block" style="text-decoration:none; text-align:center;">
+              Unduh Pembaruan Sekarang ↗
+            </a>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button type="button" id="btnLaterUpdate" class="btn btn-dark-outline btn-sm">Nanti Saja</button>
+              <button type="button" id="btnMuteAllUpdates" class="btn btn-dark-outline btn-sm" style="color:#fda4af; border-color:rgba(244,63,94,0.35);">🔕 Jangan Tampilkan</button>
             </div>
           </div>
-          <button type="button" id="btnDismissOnceUpdate" title="Tutup versi ini" style="background:transparent; border:none; color:#94a3b8; font-size:0.95rem; cursor:pointer; padding:2px 4px;">✕</button>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap;">
-          <a href="${escapeHtml(remote.downloadUrl || 'https://github.com/octalf/AngsuranKu/releases/latest')}" target="_blank" rel="noopener"
-             style="background:#3b82f6; color:#fff; font-size:0.76rem; font-weight:700; padding:6px 12px; border-radius:8px; text-decoration:none;">
-            Unduh Pembaruan ↗
-          </a>
-          <button type="button" id="btnMuteAllUpdates"
-             style="background:rgba(15,23,42,0.65); border:1px solid #475569; color:#cbd5e1; font-size:0.74rem; font-weight:600; padding:6px 10px; border-radius:8px; cursor:pointer;">
-            🔕 Jangan Tampilkan Lagi
-          </button>
         </div>
       `;
 
-      mainBody.insertBefore(banner, mainBody.firstChild);
+      document.body.appendChild(overlay);
+
+      const closePopup = () => overlay.remove();
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) closePopup();
+      });
 
       document.getElementById('btnDismissOnceUpdate').onclick = function() {
         localStorage.setItem(DISMISSED_VER_KEY, String(remote.versionCode));
-        banner.remove();
+        closePopup();
       };
+
+      document.getElementById('btnLaterUpdate').onclick = closePopup;
 
       document.getElementById('btnMuteAllUpdates').onclick = function() {
         setUpdateNotifMuted(true);
