@@ -214,4 +214,4 @@ jobs:
           print('version.json rilis manual dibuat:', json.dumps(data, ensure_ascii=False))
           PYEOF
 
-          gh release upload "$RELEASE_TAG" version.json --clobber
+          gh release upload "$RELEASE_TAG" version.json -R "${{ github.repository }}" --clobber
