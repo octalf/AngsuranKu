@@ -4416,27 +4416,67 @@
       };
     }
 
+    function parseSemverToCode(verStr) {
+      const nums = String(verStr || '').replace(/^v/i, '').match(/\d+/g);
+      if (!nums || !nums.length) return 0;
+      const major = parseInt(nums[0] || '0', 10);
+      const minor = parseInt(nums[1] || '0', 10);
+      const patch = parseInt(nums[2] || '0', 10);
+      return major * 10000 + minor * 100 + patch;
+    }
+
     window.checkGitHubAppUpdate = function(isManualCheck) {
       if (!isManualCheck && isUpdateNotifMuted()) return;
+      if (!navigator.onLine) {
+        if (isManualCheck && typeof showToast === 'function') showToast('Tidak ada koneksi internet');
+        return;
+      }
 
-      fetch(GITHUB_VERSION_URL + '?_t=' + Date.now(), { cache: 'no-store' })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (!data || typeof data.versionCode !== 'number') {
-            if (isManualCheck && typeof showToast === 'function') showToast('Gagal memeriksa versi terbaru');
-            return;
+      fetch('https://api.github.com/repos/octalf/AngsuranKu/releases/latest', {
+        cache: 'no-store',
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(function(res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function(rel) {
+          const tagRaw = String(rel.tag_name || '').trim();
+          const remoteVerName = tagRaw.replace(/^v/i, '') || '1.0.0';
+          const remoteCode = parseSemverToCode(remoteVerName);
+          const localCode = parseSemverToCode(CURRENT_VERSION_NAME) || CURRENT_VERSION_CODE;
+
+          let apkDownloadUrl = rel.html_url || 'https://github.com/octalf/AngsuranKu/releases/latest';
+          if (Array.isArray(rel.assets)) {
+            const apkAsset = rel.assets.find(function(a) {
+              return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk');
+            });
+            if (apkAsset && apkAsset.browser_download_url) {
+              apkDownloadUrl = apkAsset.browser_download_url;
+            }
           }
+
+          const bodyLines = String(rel.body || '').trim().split(/\r?\n/).filter(Boolean);
+          const changelog = bodyLines.length ? bodyLines[0] : ('Pembaruan ke versi ' + remoteVerName);
+
+          const data = {
+            versionCode: remoteCode,
+            versionName: remoteVerName,
+            changelog: changelog,
+            downloadUrl: apkDownloadUrl
+          };
+
           const dismissedCode = parseInt(localStorage.getItem(DISMISSED_VER_KEY) || '0', 10);
-          if (data.versionCode > CURRENT_VERSION_CODE) {
-            if (isManualCheck || data.versionCode > dismissedCode) {
+          if (remoteCode > localCode) {
+            if (isManualCheck || remoteCode > dismissedCode) {
               renderUpdateBanner(data);
             }
           } else if (isManualCheck && typeof showToast === 'function') {
             showToast('✓ Aplikasi sudah versi terbaru (v' + CURRENT_VERSION_NAME + ')');
           }
         })
-        .catch(() => {
-          if (isManualCheck && typeof showToast === 'function') showToast('Tidak ada koneksi internet');
+        .catch(function() {
+          if (isManualCheck && typeof showToast === 'function') showToast('Gagal memeriksa pembaruan dari GitHub');
         });
     };
 
