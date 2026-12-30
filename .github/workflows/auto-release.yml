@@ -1,0 +1,163 @@
+name: Otomatis Tag, Rilis APK & Update version.json
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'release/*.apk'
+  workflow_dispatch:
+    inputs:
+      versionName:
+        description: 'Versi rilis (kosongkan untuk naik otomatis dari version.json)'
+        required: false
+        default: ''
+      changelog:
+        description: 'Catatan pembaruan rilis'
+        required: false
+        default: 'Pembaruan aplikasi AngsuranKu.'
+
+permissions:
+  contents: write
+
+jobs:
+  auto-tag-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Tentukan tag versi & cari file APK
+        id: meta
+        env:
+          INPUT_VER: ${{ github.event.inputs.versionName }}
+          INPUT_LOG: ${{ github.event.inputs.changelog }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - << 'PYEOF'
+          import glob, json, os, re
+
+          try:
+              with open('version.json', 'r', encoding='utf-8') as f:
+                  data = json.load(f)
+          except Exception:
+              data = {"versionCode": 0, "versionName": "1.0.0"}
+
+          old_code = int(data.get('versionCode', 0))
+          old_ver = str(data.get('versionName', '1.0.0')).lstrip('vV').strip()
+
+          apk_files = sorted(glob.glob('release/*.apk'))
+          apk_path = apk_files[-1] if apk_files else ''
+
+          input_ver = os.environ.get('INPUT_VER', '').lstrip('vV').strip()
+          file_ver = ''
+          if apk_path:
+              m = re.search(r'v?(\d+\.\d+\.\d+)', os.path.basename(apk_path), re.I)
+              if m:
+                  file_ver = m.group(1)
+
+          if input_ver:
+              new_ver = input_ver
+          elif file_ver and file_ver != old_ver:
+              new_ver = file_ver
+          else:
+              parts = [int(x) for x in re.findall(r'\d+', old_ver)]
+              while len(parts) < 3:
+                  parts.append(0)
+              parts[-1] += 1
+              new_ver = f"{parts[0]}.{parts[1]}.{parts[2]}"
+
+          tag_name = f"v{new_ver}"
+          new_code = old_code + 1
+
+          input_log = os.environ.get('INPUT_LOG', '').strip()
+          commit_msg = os.environ.get('COMMIT_MSG', '').strip()
+          changelog = input_log if input_log else (commit_msg if commit_msg else f"Pembaruan ke {tag_name}")
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f"tag_name={tag_name}\n")
+              out.write(f"version_name={new_ver}\n")
+              out.write(f"version_code={new_code}\n")
+              out.write(f"apk_path={apk_path}\n")
+              out.write(f"changelog={changelog}\n")
+          PYEOF
+
+      - name: Buat Git Tag otomatis
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git tag -f "${{ steps.meta.outputs.tag_name }}"
+          git push -f origin "${{ steps.meta.outputs.tag_name }}"
+
+      - name: Buat GitHub Release & unggah APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          CHANGELOG: ${{ steps.meta.outputs.changelog }}
+          APK_PATH: ${{ steps.meta.outputs.apk_path }}
+        run: |
+          if [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ]; then
+            gh release create "$TAG_NAME" "$APK_PATH" \
+              --title "AngsuranKu $TAG_NAME" \
+              --notes "$CHANGELOG"
+          else
+            gh release create "$TAG_NAME" \
+              --title "AngsuranKu $TAG_NAME" \
+              --notes "$CHANGELOG"
+          fi
+
+      - name: Perbarui version.json dengan link download APK otomatis
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          VER_NAME: ${{ steps.meta.outputs.version_name }}
+          VER_CODE: ${{ steps.meta.outputs.version_code }}
+          CHANGELOG: ${{ steps.meta.outputs.changelog }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, urllib.request
+
+          repo_slug = os.environ.get('GITHUB_REPOSITORY', 'octalf/AngsuranKu')
+          tag_name = os.environ['TAG_NAME']
+          gh_host = 'github' + '.com'
+          api_host = 'api.' + gh_host
+
+          download_url = f"https://{gh_host}/{repo_slug}/releases/tag/{tag_name}"
+          api_url = f"https://{api_host}/repos/{repo_slug}/releases/tags/{tag_name}"
+
+          req = urllib.request.Request(api_url, headers={
+              'Authorization': f"Bearer {os.environ['GH_TOKEN']}",
+              'Accept': 'application/vnd.github+json'
+          })
+          try:
+              with urllib.request.urlopen(req) as resp:
+                  rel_info = json.loads(resp.read().decode('utf-8'))
+                  for asset in rel_info.get('assets', []):
+                      if asset.get('name', '').lower().endswith('.apk'):
+                          download_url = asset.get('browser_download_url', download_url)
+                          break
+          except Exception as e:
+              print('Info API aset:', e)
+
+          data = {
+              "versionCode": int(os.environ['VER_CODE']),
+              "versionName": os.environ['VER_NAME'],
+              "changelog": os.environ['CHANGELOG'],
+              "downloadUrl": download_url
+          }
+
+          with open('version.json', 'w', encoding='utf-8') as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+          PYEOF
+
+      - name: Commit dan push version.json ke main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add version.json
+          git diff --staged --quiet || git commit -m "chore(release): ${{ steps.meta.outputs.tag_name }} [skip ci]"
+          git push origin main
