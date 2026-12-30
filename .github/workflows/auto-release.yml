@@ -120,7 +120,7 @@ jobs:
           APK_PATH: ${{ steps.meta.outputs.apk_path }}
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "$TAG_NAME"
           git push -f origin "$TAG_NAME"
 
@@ -225,8 +225,8 @@ jobs:
           cd /tmp/ver_branch
           git init -b version
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.json
           git commit -m "chore(version): perbarui version.json"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@https://github.com{{ github.repository }}.git"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git push -f origin version
