@@ -215,3 +215,18 @@ jobs:
           PYEOF
 
           gh release upload "$RELEASE_TAG" version.json -R "${{ github.repository }}" --clobber
+
+      - name: Simpan version.json ke cabang khusus 'version' (tanpa sentuh main)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/ver_branch
+          cp version.json /tmp/ver_branch/version.json
+          cd /tmp/ver_branch
+          git init -b version
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add version.json
+          git commit -m "chore(version): perbarui version.json"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@https://github.com{{ github.repository }}.git"
+          git push -f origin version

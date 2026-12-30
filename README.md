@@ -1,5 +1,6 @@
 # 💳 AngsuranKu
 
+> 📄 **Metadata Rilis Terbaru:** [Lihat isi `version.json`](https://github.com) • [Unduh APK Terbaru](https://github.com)
 **AngsuranKu** adalah aplikasi pendataan dan pengelolaan tagihan angsuran anggota berbasis Android (HTML5/CSS3/Vanilla JS dalam WebView) dengan antarmuka mode gelap (*dark mode*) yang modern, cepat, dan berjalan sepenuhnya secara *offline-first* menggunakan `localStorage`.
 
 ---
