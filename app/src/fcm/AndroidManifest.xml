@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Push shells (Firebase Cloud Messaging, OneSignal removed 2026-11-12): only what receiving and showing a
+  notification needs.
+
+  Kept (from firebase-messaging's manifest or forced on by the builder when Notifications is on):
+    INTERNET, ACCESS_NETWORK_STATE  - talk to FCM.
+    POST_NOTIFICATIONS              - show notifications (runtime prompt on Android 13+).
+    c2dm.permission.RECEIVE         - receive FCM messages (Google Play services delivers them).
+    WAKE_LOCK                       - FCM holds the CPU awake while a message is handed to the app.
+  Components: the shell's own messaging service (ShellMessaging), Firebase's instance-id receiver, messaging
+  service and component registrars.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Legacy GCM permission for Android 4.0 and older; FCM never checks it (minSdk is 24). -->
+    <permission android:name="${applicationId}.permission.C2D_MESSAGE" tools:node="remove" />
+    <uses-permission android:name="${applicationId}.permission.C2D_MESSAGE" tools:node="remove" />
+
+    <uses-permission android:name="android.permission.VIBRATE" tools:node="remove" />
+
+    <application>
+        <service android:name="com.freehtmltoapk.shell.ShellMessaging" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <!-- Messages that wait for their time ("9:00 on each phone"): PushTray arms an inexact alarm. -->
+        <receiver android:name="com.freehtmltoapk.shell.PushAlarm" android:exported="false" />
+        <!-- FCM shows background notifications with this channel and icon (the shell's own). -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="fhta_push" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_notify" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <!-- Initialises the default FirebaseApp from google-services.json, which these apps don't have.
+             PushManager creates it from the values in the app's config. -->
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
+    </application>
+</manifest>

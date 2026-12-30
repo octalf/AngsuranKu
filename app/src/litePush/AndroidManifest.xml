@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Push shells without ads (template-push, template-billing-push). WorkManager (if a library pulls it in) declares
+  a foreground service for long-running workers; push never runs work in the foreground, so these
+  apps don't carry FOREGROUND_SERVICE. The ads push shells keep it, exactly like the ads shells (Google Mobile Ads).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+
+    <application>
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
+    </application>
+</manifest>

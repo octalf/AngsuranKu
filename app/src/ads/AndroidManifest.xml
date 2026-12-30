@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+
+    <application>
+        <!-- Google's sample App ID; the builder swaps in the user's real ID (or keeps it for test ads). The GMA
+             Next-Gen SDK reads this at MobileAds.initialize (via InitializationConfig), and the UMP SDK still needs it.
+             The legacy OPTIMIZE_INITIALIZATION / OPTIMIZE_AD_LOADING flags were dropped: Next-Gen does not read them. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+    </application>
+</manifest>

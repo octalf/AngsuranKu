@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default variant: cleartext allowed (projects with the http:// bridge, an http:// start URL or
+     mixedContent "always"). The builder swaps in one of the sibling variants otherwise:
+     _secure (https only), _user (trust user CAs), _user_secure (both). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
