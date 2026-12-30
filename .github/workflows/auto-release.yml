@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'release/*.apk'
+  release:
+    types: [published, edited]
   workflow_dispatch:
     inputs:
       versionName:
@@ -21,7 +23,9 @@ permissions:
   contents: write
 
 jobs:
+  # Job 1: Berjalan jika APK di-push/upload ke folder release/ atau via Run workflow
   auto-tag-release:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,7 +37,6 @@ jobs:
       - name: Hitung versi baru & buat file version.json
         id: meta
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VER: ${{ github.event.inputs.versionName }}
           INPUT_LOG: ${{ github.event.inputs.changelog }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
@@ -46,7 +49,6 @@ jobs:
           old_code = 0
           old_ver = '1.0.0'
 
-          # Baca versionCode terakhir dari rilis terbaru jika sudah ada
           latest_ver_url = f"https://{gh_host}/{repo_slug}/releases/latest/download/version.json"
           try:
               req = urllib.request.Request(latest_ver_url, headers={'User-Agent': 'GitHub-Actions'})
@@ -118,7 +120,7 @@ jobs:
           APK_PATH: ${{ steps.meta.outputs.apk_path }}
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
           git tag -f "$TAG_NAME"
           git push -f origin "$TAG_NAME"
 
@@ -131,3 +133,85 @@ jobs:
               --title "AngsuranKu $TAG_NAME" \
               --notes "$CHANGELOG"
           fi
+
+  # Job 2: Berjalan otomatis saat Anda membuat/mengedit rilis manual di tab Releases
+  manual-release-version-json:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Buat & unggah version.json ke rilis manual
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          RELEASE_HTML_URL: ${{ github.event.release.html_url }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, urllib.request
+
+          repo_slug = os.environ.get('GITHUB_REPOSITORY', 'octalf/AngsuranKu')
+          gh_host = 'github' + '.com'
+          api_host = 'api.' + gh_host
+          tag_raw = os.environ['RELEASE_TAG'].strip()
+          ver_name = tag_raw.lstrip('vV') or '1.0.0'
+
+          # Cari versionCode tertinggi dari rilis-rilis sebelumnya
+          max_code = 0
+          releases_api = f"https://{api_host}/repos/{repo_slug}/releases?per_page=10"
+          req_list = urllib.request.Request(releases_api, headers={
+              'Authorization': f"Bearer {os.environ['GH_TOKEN']}",
+              'Accept': 'application/vnd.github+json'
+          })
+          try:
+              with urllib.request.urlopen(req_list, timeout=10) as resp:
+                  rel_list = json.loads(resp.read().decode('utf-8'))
+                  for rel in rel_list:
+                      if rel.get('tag_name') == tag_raw:
+                          continue
+                      for asset in rel.get('assets', []):
+                          if asset.get('name') == 'version.json':
+                              dl = asset.get('browser_download_url')
+                              with urllib.request.urlopen(dl, timeout=8) as vresp:
+                                  vdata = json.loads(vresp.read().decode('utf-8'))
+                                  max_code = max(max_code, int(vdata.get('versionCode', 0)))
+                              break
+                      if max_code > 0:
+                          break
+          except Exception as e:
+              print('Info baca rilis sebelumnya:', e)
+
+          # Cari aset .apk yang diunggah pada rilis manual ini
+          download_url = os.environ.get('RELEASE_HTML_URL') or f"https://{gh_host}/{repo_slug}/releases/tag/{tag_raw}"
+          tag_api = f"https://{api_host}/repos/{repo_slug}/releases/tags/{tag_raw}"
+          req_tag = urllib.request.Request(tag_api, headers={
+              'Authorization': f"Bearer {os.environ['GH_TOKEN']}",
+              'Accept': 'application/vnd.github+json'
+          })
+          try:
+              with urllib.request.urlopen(req_tag, timeout=10) as resp:
+                  rel_info = json.loads(resp.read().decode('utf-8'))
+                  for asset in rel_info.get('assets', []):
+                      if asset.get('name', '').lower().endswith('.apk'):
+                          download_url = asset.get('browser_download_url', download_url)
+                          break
+          except Exception as e:
+              print('Info aset rilis manual:', e)
+
+          body = os.environ.get('RELEASE_BODY', '').strip()
+          changelog = body.splitlines()[0] if body else f"Pembaruan AngsuranKu {tag_raw}"
+
+          data = {
+              "versionCode": max_code + 1,
+              "versionName": ver_name,
+              "changelog": changelog,
+              "downloadUrl": download_url
+          }
+
+          with open('version.json', 'w', encoding='utf-8') as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+
+          print('version.json rilis manual dibuat:', json.dumps(data, ensure_ascii=False))
+          PYEOF
+
+          gh release upload "$RELEASE_TAG" version.json --clobber
